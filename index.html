@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FleetOps</title>
+<style>body{font:14px system-ui;margin:0;padding:16px;background:#eef1f3;color:#17242d}h2{font-size:16px;margin:24px 0 8px}
+#link{padding:10px;background:#17624a;color:#fff;font-weight:600}#link.down{background:#a32d1e}.w{overflow-x:auto;background:#fff}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 10px;border-bottom:1px solid #dde3e7}
+.bad{color:#a32d1e;font-weight:600}pre{white-space:pre-wrap;background:#fff;padding:10px}input,select,button{font:inherit;padding:4px 8px}</style>
+<div id="link" class="down">Connecting…</div><p id="stats"></p>
+<h2>Incidents</h2><div class="w"><table id="inc"></table></div><pre id="detail">Select “Inspect” to see an incident’s events.</pre>
+<h2>Devices</h2><div class="w"><table id="dev"></table></div>
+<h2>Recent events</h2><div class="w"><table id="ev"></table></div>
+<h2>Rules</h2><div class="w"><table id="rules"></table></div>
+<p><input id="rn" placeholder="Rule name"> <select id="rk"><option>threshold</option><option>silence</option><option>event_type</option></select>
+<input id="rc" size="36" value='{"field":"temperature","gt":90}'> <button onclick="addRule()">Add rule</button></p>
+<script>
+const $=id=>document.getElementById(id), time=t=>t?new Date(t*1000).toLocaleTimeString():'';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const cache={};
+function table(id,head,data){const h='<tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+data.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('');if(cache[id]!==h)$(id).innerHTML=cache[id]=h}
+let last=0;
+const es=new EventSource('/stream');
+es.onmessage=m=>{const s=JSON.parse(m.data);last=Date.now();$('link').className='';$('link').textContent='Live';
+$('stats').textContent=Object.entries(s.stats).map(([k,v])=>k+': '+v).join(', ');
+table('inc',['ID','Rule','Device','State','Opened','Matches','Actions'],s.incidents.map(i=>[i.id,esc(i.rule),esc(i.device),i.state,time(i.opened),i.hits,
+`<button onclick="inspect(${i.id})">Inspect</button> `+(i.state=='open'?`<button onclick="act(${i.id},'ack')">Acknowledge</button> `:'')+(i.state!='resolved'?`<button onclick="act(${i.id},'resolve')">Resolve</button>`:'')]));
+table('dev',['Device','Status','Last seen'],s.devices.map(d=>[esc(d.id),d.online?'Online':'<span class="bad">Offline</span>',time(d.last_seen)]));
+table('ev',['Device time','Received','Device','Type','Payload'],s.events.map(e=>[time(e.ts),time(e.received),esc(e.device),esc(e.type),esc(e.payload)]));
+table('rules',['Name','Kind','Settings'],s.rules.map(r=>[esc(r.name),r.kind,esc(r.config)]))};
+function down(){$('link').className='down';$('link').textContent='Disconnected. Reconnecting; data shown is from '+(last?new Date(last).toLocaleTimeString():'never')}
+es.onerror=down;setInterval(()=>{if(Date.now()-last>5000)down()},1000);
+async function post(url,body){try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)alert((await r.json()).error||'Incident already changed')}catch(e){alert('Not saved: '+e.message)}}
+const act=(id,action)=>post('/incidents/'+id,{action});
+async function inspect(id){$('detail').textContent=JSON.stringify(await(await fetch('/incidents/'+id)).json(),null,2)}
+function addRule(){try{post('/rules',{name:$('rn').value,kind:$('rk').value,config:JSON.parse($('rc').value)})}catch(e){alert('Settings must be valid JSON')}}
+</script>

@@ -1,8 +1,8 @@
 """Simulated devices: readings, outages with buffering, replay, duplicates, reordering, bad data."""
 import json, random, time, uuid, urllib.request, urllib.error
 from app import token
-
-URL = "http://127.0.0.1:8000/events"
+import os
+URL = os.getenv("URL", "http://127.0.0.1:8000/events")
 devices = {f"sensor-{i}": {"buf": [], "offline_until": 0} for i in range(1, 6)}
 
 def post(device, batch):
